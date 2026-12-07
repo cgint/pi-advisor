@@ -38,7 +38,7 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { StringEnum, type CacheRetention, type ProviderHeaders } from "@earendil-works/pi-ai";
+import { type CacheRetention, type ProviderHeaders } from "@earendil-works/pi-ai";
 import { complete } from "@earendil-works/pi-ai/compat";
 import type {
   ExtensionAPI,
@@ -49,7 +49,7 @@ import {
   convertToLlm,
   serializeConversation,
 } from "@earendil-works/pi-coding-agent";
-import { Type } from "typebox";
+import { Type, type TUnsafe } from "typebox";
 
 const TOOL_NAME = "advisor";
 const ADVISOR_CUSTOM_MESSAGE_TYPE = "advisor-advice";
@@ -57,6 +57,24 @@ const ADVISOR_CUSTOM_MESSAGE_TYPE = "advisor-advice";
 // Stable id for this extension instance. Used as a fallback cache-affinity
 // hint when the session manager does not expose a session id.
 const FALLBACK_SESSION_ID = `advisor-ext-${randomUUID()}`;
+
+/**
+ * String enum parameter: `{ type: "string", enum: [...] }`, which every provider
+ * accepts (unlike the `anyOf`/`const` shapes `Type.Union` of literals produces).
+ *
+ * Pi's extension runtime resolves `@earendil-works/pi-ai` to a TypeBox-backed
+ * view whose `StringEnum` returns `TUnsafe<...>`, so tool parameters infer as
+ * the literal union. The published `pi-ai` types `StringEnum` with pi-schema,
+ * which TypeBox's `Static` cannot read (it resolves to `unknown`), so the same
+ * schema is built here with TypeBox's `Type.Unsafe` to keep compile-time types
+ * and runtime validation in agreement.
+ */
+function stringEnum<const T extends readonly string[]>(
+  values: T,
+  description: string,
+): TUnsafe<T[number]> {
+  return Type.Unsafe({ type: "string", enum: values, description });
+}
 
 type AdvisorStage =
   | "orientation"
@@ -896,11 +914,9 @@ export default function advisorExtension(pi: ExtensionAPI) {
     ],
     parameters: Type.Object({
       stage: Type.Optional(
-        StringEnum(
+        stringEnum(
           ["orientation", "approach", "stuck", "final_review"] as const,
-          {
-            description: "Why advisor is being called right now.",
-          },
+          "Why advisor is being called right now.",
         ),
       ),
       question: Type.Optional(
